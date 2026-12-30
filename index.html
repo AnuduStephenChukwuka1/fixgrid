@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FixGrid: vetted local help in Lagos and Abuja</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#14232d;--bg:#eef2f3;--card:#fff;--line:#cfd9dd;--go:#087a55;--volt:#c8f560;--mute:#546873}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+h1,h2,h3{font-family:'Bricolage Grotesque',system-ui,sans-serif;line-height:1.1;margin:0 0 8px}
+h1{font-size:clamp(2rem,8vw,3.6rem);font-weight:800}
+header{background:var(--ink);color:#fff;padding:20px 16px 28px;background-image:linear-gradient(#ffffff0d 1px,transparent 1px),linear-gradient(90deg,#ffffff0d 1px,transparent 1px);background-size:28px 28px}
+.wrap{max-width:1000px;margin:auto}
+.logo{color:var(--volt);font-weight:800;margin-bottom:24px}
+nav{position:sticky;top:0;z-index:2;background:var(--card);border-bottom:1px solid var(--line);display:flex;overflow-x:auto;justify-content:safe center}
+nav button{border:0;background:none;border-bottom:3px solid transparent;border-radius:0;white-space:nowrap;color:var(--ink)}
+nav button.on{border-color:var(--go)}
+main{max-width:1000px;margin:auto;padding:16px}
+button,input,select,textarea{font:inherit;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--ink);max-width:100%}
+button{background:var(--go);color:#fff;border-color:var(--go);font-weight:600;cursor:pointer}
+button.alt{background:#fff;color:var(--go)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #e0a100;outline-offset:2px}
+.filters,.grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.mute{color:var(--mute);font-size:.9rem}
+.tag{background:#dcf5e9;color:#05573c;border-radius:20px;padding:2px 10px;font-size:.8rem}
+.price{font-size:1.2rem;font-weight:700}
+.steps{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;font-size:.7rem;margin:12px 0}
+.steps span{border-top:6px solid var(--line);padding-top:4px}
+.steps span.done{border-color:var(--go);font-weight:700}
+dialog{border:0;border-radius:16px;padding:20px;width:min(94vw,480px)}
+dialog label{display:block;margin-top:10px}
+dialog label>*{width:100%}
+img{width:72px;height:72px;object-fit:cover;border-radius:8px}
+footer{text-align:center;padding:24px 16px}
+</style>
+</head>
+<body>
+<header><div class="wrap"><div class="logo">▦ FixGrid</div>
+<h1>Vetted help for home, car and tech.</h1>
+<p>See the price range before you book. Payment is held until the job is done. Lagos and Abuja.</p></div></header>
+<nav id="nav"></nav>
+<main id="app"></main>
+<dialog id="dlg"></dialog>
+<footer class="mute">Concept prototype. Providers, verification and payments are simulated.</footer>
+<script>
+const $=s=>document.querySelector(s), app=$('#app'), dlg=$('#dlg');
+const N=n=>'₦'+Math.round(n).toLocaleString('en-NG');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const CATS=['Artisans & trades','Cleaning','Car detailing','Tech & setup'];
+const AREAS=['Lekki','Victoria Island','Ikeja','Abuja'];
+const STEPS=['Requested','Assigned','En Route','In Progress','Completed'];
+const P=(id,name,job,cat,area,price,rating,jobs,time,work,online=true)=>({id,name,job,cat,area,price,rating,jobs,time,work,online});
+const seed={providers:[
+P(1,'Tunde A.','Plumber',0,'Lekki',8000,4.8,132,'2 hrs','Leak repairs, pump installs'),
+P(2,'Chidi O.','AC technician',0,'Ikeja',12000,4.7,98,'Same day','Servicing, gas refills'),
+P(3,'SparkleCrew','Deep cleaning',1,'Victoria Island',25000,4.9,210,'5 hrs','Move-in and post-renovation cleans'),
+P(4,'ShineRide','Mobile detailer',2,'Lekki',15000,4.6,87,'3 hrs','Interior steam, headlight restoration, wax'),
+P(5,'Amaka N.','PC and desk setup',3,'Abuja',18000,4.9,64,'4 hrs','PC builds, dual monitors, cable management'),
+P(6,'Femi K.','Phone repair plug',3,'Ikeja',6000,4.5,175,'1 hr','Screens, batteries, accessories',false)],
+bookings:[],queue:[{name:'Bola S.',skill:'Electrician',status:'Pending'},{name:'Ken U.',skill:'Painter',status:'Pending'}],
+profile:{skills:'',radius:5,submitted:false}};
+let S=seed;
+try{S=JSON.parse(localStorage.getItem('fixgrid'))||seed}catch(e){}
+const save=()=>{try{localStorage.setItem('fixgrid',JSON.stringify(S))}catch(e){}};
+let view='Find help', f={q:'',cat:'',area:'',budget:'',now:false}, me=1;
+const prov=id=>S.providers.find(p=>p.id==id);
+const opts=(a,v,first)=>(first?`<option value="">${first}</option>`:'')+a.map((x,i)=>{const[k,l]=Array.isArray(x)?x:[x,x];return`<option value="${k}" ${String(v)===String(k)?'selected':''}>${l}</option>`}).join('');
+
+function render(){
+ $('#nav').innerHTML=['Find help','My bookings','Provider','Admin','How it works'].map(v=>`<button class="${v===view?'on':''}" data-view="${v}">${v}</button>`).join('');
+ ({'Find help':find,'My bookings':mine,'Provider':provider,'Admin':admin,'How it works':how})[view]();
+}
+function find(){
+ app.innerHTML=`<div class="filters">
+ <input data-f="q" placeholder="Search plumber, cleaning…" aria-label="Search" value="${esc(f.q)}">
+ <select data-f="cat" aria-label="Category">${opts(CATS.map((c,i)=>[i,c]),f.cat,'All categories')}</select>
+ <select data-f="area" aria-label="Area">${opts(AREAS,f.area,'All areas')}</select>
+ <select data-f="budget" aria-label="Budget">${opts([[10000,'Up to ₦10,000'],[20000,'Up to ₦20,000'],[50000,'Up to ₦50,000']],f.budget,'Any budget')}</select>
+ <label><input type="checkbox" data-f="now" ${f.now?'checked':''}> Available now</label></div><div class="grid" id="list"></div>`;
+ list();
+}
+function list(){
+ const r=S.providers.filter(p=>(f.cat===''||p.cat==f.cat)&&(!f.area||p.area===f.area)&&(!f.budget||p.price<=f.budget)&&(!f.now||p.online)&&(p.name+p.job+p.work).toLowerCase().includes(f.q.toLowerCase()));
+ $('#list').innerHTML=r.map(p=>`<article class="card"><h3>${p.name}</h3><div>${p.job}, ${p.area}</div>
+ <div class="row"><span class="tag">✓ Verified (demo)</span><span class="tag">${p.online?'Online':'Busy'}</span></div>
+ <p class="mute">★ ${p.rating} from ${p.jobs} jobs. Usual turnaround: ${p.time}.<br>Work: ${p.work}</p>
+ <div class="price">From ${N(p.price)}</div><div class="row"><button data-book="${p.id}" ${p.online?'':'disabled'}>Book a slot</button></div></article>`).join('')||'<p>No providers match. Try another area or budget.</p>';
+}
+function book(id){
+ const p=prov(id);
+ dlg.innerHTML=`<form id="bf" data-id="${id}"><h2>Book ${p.name}</h2>
+ <label>Job size<select name="size">${opts([[1,'Small'],[1.6,'Medium'],[2.5,'Large']])}</select></label>
+ <label>Urgency<select name="rush">${opts([[1,'Flexible'],[1.2,'Urgent, today']])}</select></label>
+ <label>Describe the job<textarea name="note" required></textarea></label>
+ <label>Date and time<input type="datetime-local" name="when" required></label>
+ <label>Pricing<select name="mode">${opts(['Instant quote','Request inspection'])}</select></label>
+ <label>Payment (held until completion)<select name="pay">${opts(['Card','Bank transfer','Milestone hold'])}</select></label>
+ <p class="price" id="est"></p><div class="row"><button>Confirm booking</button><button type="button" class="alt" data-close>Cancel</button></div></form>`;
+ estimate();dlg.showModal();
+}
+const amount=form=>prov(form.dataset.id).price*form.size.value*form.rush.value;
+function estimate(){const a=amount($('#bf'));$('#est').textContent=`Estimate: ${N(a)} to ${N(a*1.3)}`}
+function card(b,role){
+ const p=prov(b.pid), i=STEPS.indexOf(b.status), btn=(a,t,alt)=>`<button class="${alt?'alt':''}" data-act="${a}" data-b="${b.id}">${t}</button>`;
+ let act='';
+ if(role==='pro'){
+  if(b.status==='Requested')act=(b.mode==='Request inspection'&&!b.approved?btn('quote','Send itemised quote'):btn('accept','Accept job'))+btn('decline','Decline',1);
+  if(b.status==='Assigned')act=btn('next','Start travelling');
+  if(b.status==='En Route')act=btn('arrive','Enter arrival code');
+  if(b.status==='In Progress')act=btn('done','Mark work finished');
+ }else{
+  if(b.quote&&!b.approved&&b.status==='Requested')act=`<span>Quote: labour ${N(b.quote*.8)} + materials ${N(b.quote*.2)}</span>`+btn('approve','Approve quote');
+  if(b.status==='In Progress'&&b.finished)act=btn('release','Confirm and release payment');
+  if(b.status==='Completed')act=(b.stars?`<span>You rated ${b.stars}/5</span>`:btn('rate','Rate job'))+btn('rebook','Book again',1);
+  if(i>0&&!b.dispute)act+=btn('dispute','Report a problem',1);
+ }
+ const proof=b.status==='In Progress'?(p.cat===3||p.cat===0?`<label><input type="checkbox" data-check="${b.id}" ${b.checked?'checked':''}> Handover checklist signed off</label>`:`<p>Before and after photos<br><input type="file" accept="image/*" multiple data-photo="${b.id}"> ${b.photos?b.photos+' added':''}</p><div id="ph${b.id}"></div>`):'';
+ return `<article class="card"><h3>${p.job}: ${p.name}</h3><div class="mute">${esc(b.note)}<br>${esc(b.when.replace('T',' '))}, ${b.pay}</div>
+ ${b.status==='Declined'?'<p><b>Declined.</b> Your hold was released.</p>':`<div class="steps">${STEPS.map((s,n)=>`<span class="${n<=i?'done':''}">${s}</span>`).join('')}</div>`}
+ <div class="price">${N(b.total)} <span class="mute">${b.status==='Completed'?'released':b.status==='Declined'?'refunded':'held (simulated)'}</span></div>
+ ${role!=='pro'&&i>0&&i<3?`<p>Arrival code: <b>${b.otp}</b>. Share it only when your provider is at the door.</p>`:''}
+ ${b.dispute?`<p><b>Ticket ${b.dispute.state}:</b> ${esc(b.dispute.text)}</p>`:''}${role==='pro'?proof:''}<div class="row">${act}</div></article>`;
+}
+function mine(){app.innerHTML='<h2>My bookings</h2><div class="grid">'+(S.bookings.map(b=>card(b)).join('')||'<p>No bookings yet. Go to Find help to book one.</p>')+'</div>'}
+function provider(){
+ const p=prov(me), jobs=S.bookings.filter(b=>b.pid==me), paid=jobs.filter(b=>b.status==='Completed');
+ app.innerHTML=`<h2>Provider view</h2><div class="row"><select id="me" aria-label="Provider">${opts(S.providers.map(x=>[x.id,x.name]),me)}</select><button data-toggle>${p.online?'Online: go busy':'Busy: go online'}</button></div>
+ <div class="grid" style="margin-top:12px">${jobs.map(b=>card(b,'pro')).join('')||'<p>No jobs yet. Book this provider from Find help.</p>'}</div>
+ <div class="grid"><div class="card"><h3>Earnings</h3><div class="price">${N(paid.reduce((s,b)=>s+b.total*.9,0))}</div><p class="mute">After 10% service fee</p>${paid.map(b=>`<div>Payout ${N(b.total*.9)}, job #${b.id%10000}</div>`).join('')}</div>
+ <form class="card" id="pf"><h3>Onboarding profile</h3><input name="skills" placeholder="Your skills" required value="${esc(S.profile.skills)}"><p>Service radius (km) <input type="number" name="radius" min="1" max="50" value="${S.profile.radius}"></p><p>Portfolio photos <input type="file" multiple accept="image/*"></p><p class="mute">ID, BVN and guarantor checks: ${S.profile.submitted?'pending review':'not started'} (placeholder, no details collected)</p><button>Submit profile</button></form></div>`;
+}
+function admin(){
+ const done=S.bookings.filter(b=>b.status==='Completed'), gross=done.reduce((s,b)=>s+b.total,0), d=S.bookings.filter(b=>b.dispute);
+ app.innerHTML=`<h2>Trust and safety</h2><div class="grid">
+ <div class="card"><h3>Verification queue</h3>${S.queue.map((q,i)=>`<p>${esc(q.name)}, ${esc(q.skill)}: <b>${q.status}</b></p>${q.status==='Pending'?`<div class="row"><button data-q="${i}" data-s="Approved">Approve</button><button class="alt" data-q="${i}" data-s="Rejected">Reject</button></div>`:''}`).join('')}</div>
+ <div class="card"><h3>Disputes</h3>${d.map(b=>`<p>${esc(b.dispute.text)} (${b.dispute.state})</p>${b.dispute.state==='open'?`<button data-act="resolve" data-b="${b.id}">Mark resolved</button>`:''}`).join('')||'<p>No tickets raised.</p>'}</div>
+ <div class="card"><h3>Fees</h3><p>Completed value: ${N(gross)}<br>FixGrid 10%: ${N(gross*.1)}<br>Providers: ${N(gross*.9)}</p></div>
+ <div class="card"><h3>Fraud and no-show flags</h3><p>Sample: one provider missed two arrivals this month.</p><p>Declined jobs: ${S.bookings.filter(b=>b.status==='Declined').length}</p></div></div>`;
+}
+function how(){app.innerHTML='<h2>How FixGrid works</h2><ol class="card">'+['Pick a service and answer a few questions to see a price range.','Choose a vetted provider near you.','Payment is held, and an arrival code confirms the right person.','The provider adds photos or a signed checklist as proof.','You release payment, rate the job and rebook in one tap.'].map(x=>`<li>${x}</li>`).join('')+'</ol>'}
+
+document.addEventListener('click',e=>{
+ const t=e.target.closest('button');if(!t)return;const d=t.dataset;
+ if(d.view){view=d.view;render()}
+ else if(d.book)book(d.book);
+ else if('close' in d)dlg.close();
+ else if('toggle' in d){prov(me).online=!prov(me).online;save();render()}
+ else if(d.q){S.queue[d.q].status=d.s;save();render()}
+ else if(d.act){
+  const b=S.bookings.find(x=>x.id==d.b),a=d.act;
+  if(a==='accept')b.status='Assigned';
+  if(a==='decline')b.status='Declined';
+  if(a==='quote')b.quote=b.total;
+  if(a==='approve')b.approved=true;
+  if(a==='next')b.status='En Route';
+  if(a==='arrive'){const c=prompt('Enter the code from the customer');if(c===String(b.otp))b.status='In Progress';else if(c!==null)alert('That code does not match. Check the customer’s booking.')}
+  if(a==='done'){const p=prov(b.pid);if((p.cat===1||p.cat===2)?b.photos>=2:b.checked)b.finished=true,alert('Sent to the customer to confirm.');else alert('Add before and after photos, or sign off the checklist, first.')}
+  if(a==='release')b.status='Completed';
+  if(a==='rate'){const n=+prompt('Rating from 1 to 5');if(n>=1&&n<=5)b.stars=Math.round(n)}
+  if(a==='dispute'){const x=prompt('What went wrong?');if(x)b.dispute={text:x,state:'open'}}
+  if(a==='resolve')b.dispute.state='resolved';
+  save();render();if(a==='rebook')book(b.pid);
+ }
+});
+document.addEventListener('input',e=>{
+ const t=e.target,k=t.dataset.f;
+ if(k){f[k]=t.type==='checkbox'?t.checked:t.value;list()}
+ if(t.form&&t.form.id==='bf')estimate();
+});
+document.addEventListener('change',e=>{
+ const t=e.target,find1=id=>S.bookings.find(b=>b.id==id);
+ if(t.id==='me'){me=+t.value;render()}
+ if(t.dataset.check){find1(t.dataset.check).checked=t.checked;save()}
+ if(t.dataset.photo){const id=t.dataset.photo;find1(id).photos=t.files.length;save();$('#ph'+id).innerHTML=[...t.files].map(x=>`<img alt="Job photo" src="${URL.createObjectURL(x)}">`).join(' ')}
+});
+document.addEventListener('submit',e=>{
+ e.preventDefault();const x=e.target;
+ if(x.id==='bf'){S.bookings.unshift({id:Date.now(),pid:+x.dataset.id,note:x.note.value,when:x.when.value,mode:x.mode.value,pay:x.pay.value,total:Math.round(amount(x)),status:'Requested',otp:1000+Math.floor(Math.random()*9000)});me=+x.dataset.id;view='My bookings';dlg.close()}
+ if(x.id==='pf')S.profile={skills:x.skills.value,radius:+x.radius.value||5,submitted:true};
+ save();render();
+});
+render();
+</script>
+</body>
+</html>
